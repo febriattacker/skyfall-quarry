@@ -1,0 +1,6 @@
+[
+  { "name": "1-quarry.jpg", "query": "?shot=build&seed=7" },
+  { "name": "2-flip.jpg", "query": "?shot=play&seed=7" },
+  { "name": "3-title.jpg", "query": "?shot=start&seed=7" },
+  { "name": "4-gate.jpg", "query": "?shot=end&seed=7" }
+]
