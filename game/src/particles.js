@@ -8,16 +8,28 @@ export function createParticles() {
   const list = [];
 
   function add(x, y, vx, vy, life, color, size, gravity) {
+    // Past the cap the oldest chip is the one to lose, so a fresh burst always shows.
     if (list.length >= MAX) list.shift();
     list.push({ x, y, vx, vy, life, max: life, color, size, gravity });
   }
 
   function burst(x, y, color, count, speed, opts = {}) {
-    const { spread = 6.283, gravity = 14, size = 2.4, life = 0.6, angle = 0 } = opts;
+    // spread is in radians around angle; each chip gets its own lifetime and size so the
+    // cloud never reads as a perfect circle.
+    const { spread = 6.283, gravity = 14, size = 2.4, life = 0.7, angle = 0 } = opts;
     for (let i = 0; i < count; i += 1) {
       const a = angle + (Math.random() - 0.5) * spread;
       const s = speed * (0.35 + Math.random() * 0.9);
-      add(x, y, Math.cos(a) * s, Math.sin(a) * s, life * (0.6 + Math.random() * 0.8), color, size * (0.6 + Math.random() * 0.8), gravity);
+      add(
+        x,
+        y,
+        Math.cos(a) * s,
+        Math.sin(a) * s,
+        life * (0.6 + Math.random() * 0.8),
+        color,
+        size * (0.6 + Math.random() * 0.8),
+        gravity,
+      );
     }
   }
 
@@ -41,6 +53,7 @@ export function createParticles() {
         list.splice(i, 1);
         continue;
       }
+      // Gravity follows the world's down, and air drag keeps the chips near where they spawned.
       p.vy += (p.gravity ?? 14) * gdir * dt;
       p.vx *= 1 - dt * 1.6;
       p.x += p.vx * dt;
