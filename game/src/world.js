@@ -9,6 +9,9 @@ export function createWorld(seed) {
   const width = WORLD.width;
   const height = WORLD.height;
   const cells = new Uint8Array(width * height);
+  // How each block was set: 0 upright, -1 welded to the sky because the miner hung upside down
+  // when it went down. It is the mark of a ceiling build and survives until the cell is mined.
+  const orient = new Int8Array(width * height);
   const mid = Math.floor(width / 2);
   let shardList = [];
   const phase = [random() * 6.283, random() * 6.283, random() * 6.283, random() * 6.283];
@@ -16,9 +19,12 @@ export function createWorld(seed) {
   const index = (x, y) => y * width + x;
   const inside = (x, y) => x >= 0 && y >= 0 && x < width && y < height;
   const get = (x, y) => (inside(x, y) ? cells[index(x, y)] : BLOCK.AIR);
-  const set = (x, y, id) => {
-    if (inside(x, y)) cells[index(x, y)] = id;
+  const set = (x, y, id, dir = 0) => {
+    if (!inside(x, y)) return;
+    cells[index(x, y)] = id;
+    orient[index(x, y)] = id === BLOCK.AIR ? 0 : dir < 0 ? -1 : 0;
   };
+  const orientation = (x, y) => (inside(x, y) ? orient[index(x, y)] : 0);
   const solid = (x, y) => (inside(x, y) ? BLOCKS[cells[index(x, y)]].solid : false);
   const empty = (x, y) => inside(x, y) && cells[index(x, y)] === BLOCK.AIR;
 
@@ -38,6 +44,7 @@ export function createWorld(seed) {
 
   function generate() {
     cells.fill(BLOCK.AIR);
+    orient.fill(0);
 
     for (let x = 0; x < width; x += 1) {
       const cFace = ceilingFace(x);
@@ -148,12 +155,12 @@ export function createWorld(seed) {
   }
 
   /** Put a block into an empty cell. Returns false when the cell is taken or outside the world. */
-  function place(x, y, id) {
+  function place(x, y, id, dir = 0) {
     if (!inside(x, y)) return false;
     const was = get(x, y);
     if (was !== BLOCK.AIR && was !== BLOCK.HOLLOW) return false;
     if (!BLOCKS[id] || !BLOCKS[id].solid) return false;
-    set(x, y, id);
+    set(x, y, id, dir);
     return true;
   }
 
@@ -172,6 +179,7 @@ export function createWorld(seed) {
     set,
     solid,
     empty,
+    orientation,
     dig,
     place,
     ceilingFace,

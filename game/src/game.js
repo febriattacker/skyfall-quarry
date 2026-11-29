@@ -5,8 +5,10 @@ import {
   BLOCK,
   BLOCKS,
   BEST_KEY,
+  FLIP,
   HEARTS,
   HOTBAR,
+  PAR,
   PLAYER,
   SHARD_COUNT,
   START_PACK,
@@ -23,6 +25,13 @@ import { createRandom, lerp } from './random.js';
 import { createWorld } from './world.js';
 
 export const MODE = { TITLE: 'title', PLAY: 'play', PAUSED: 'paused', WON: 'won', LOST: 'lost' };
+
+/** The medal a finished run earns, by its time in seconds. */
+export function medalFor(seconds) {
+  if (seconds <= PAR.riftAce) return 'RIFT ACE';
+  if (seconds <= PAR.deepDiver) return 'DEEP DIVER';
+  return 'QUARRY HAND';
+}
 
 function readBest() {
   try {
@@ -65,7 +74,14 @@ export function createGame(seed) {
     invuln: 0,
     hurtFlash: 0,
     flipFlash: 0,
+    shardFlash: 0,
+    flipAngle: 0,
+    flipTurns: 0,
+    flipFrom: 0,
+    flipTo: 0,
+    flipT: 1,
     wonTime: 0,
+    medal: '',
     cause: '',
     newBest: false,
   };
@@ -98,7 +114,14 @@ export function createGame(seed) {
     run.invuln = 0;
     run.hurtFlash = 0;
     run.flipFlash = 0;
+    run.shardFlash = 0;
+    run.flipAngle = 0;
+    run.flipTurns = 0;
+    run.flipFrom = 0;
+    run.flipTo = 0;
+    run.flipT = 1;
     run.cause = '';
+    run.medal = '';
     run.newBest = false;
     snapCamera();
   }
@@ -106,7 +129,7 @@ export function createGame(seed) {
   function start() {
     resetRun();
     run.mode = MODE.PLAY;
-    say('Flip gravity with SPACE. Bring back six sky shards.', 4.2);
+    say('SPACE flips gravity for one charge. Bring back six sky shards.', 4.2);
   }
 
   function snapCamera() {
@@ -120,10 +143,17 @@ export function createGame(seed) {
   }
 
   function doFlip() {
-    if (!player.flip()) {
-      say('The anchor is still recharging', 0.8);
+    const blocker = player.flipBlocker();
+    if (blocker) {
+      say(blocker, 1.1);
       return;
     }
+    if (!player.flip()) return;
+    // The view turns with the miner: half a turn for every flip, the other way when it is undone.
+    run.flipTurns += player.body.gdir < 0 ? 1 : -1;
+    run.flipFrom = run.flipAngle;
+    run.flipTo = run.flipTurns * Math.PI;
+    run.flipT = 0;
     const c = player.center();
     audio.flip(player.body.gdir < 0);
     particles.ring(c.x, c.y, '#8ff6ff', 26, 7);
@@ -145,8 +175,11 @@ export function createGame(seed) {
       shard.found = true;
       run.shards += 1;
       audio.shard();
-      particles.burst(x + 0.5, y + 0.5, '#a6fff0', 26, 8, { gravity: 3, life: 1.1, size: 3 });
-      run.shake = Math.max(run.shake, 6);
+      particles.burst(x + 0.5, y + 0.5, '#a6fff0', 44, 10, { gravity: 2.5, life: 1.4, size: 3.6 });
+      particles.burst(x + 0.5, y + 0.5, '#ffffff', 18, 6, { gravity: 1, life: 1, size: 2.6 });
+      particles.ring(x + 0.5, y + 0.5, '#d8fff9', 20, 8);
+      run.shake = Math.max(run.shake, 8);
+      run.shardFlash = 1;
       if (run.shards >= SHARD_COUNT) openGate();
       else say(`Sky shard ${run.shards} of ${SHARD_COUNT}`, 2);
       return true;
@@ -167,7 +200,7 @@ export function createGame(seed) {
       say('Too close to build there', 1.2);
       return false;
     }
-    if (!world.place(x, y, id)) return false;
+    if (!world.place(x, y, id, player.body.gdir)) return false;
     run.pack[id] -= 1;
     run.placed += 1;
     audio.place();
@@ -199,7 +232,8 @@ export function createGame(seed) {
     run.shake = Math.max(run.shake, 9);
     audio.hurt();
     player.body.vy = -5 * player.body.gdir;
-    player.body.vx = -player.body.facing * PLAYER.knockback * 0.5;
+    // Facing is the way the miner looks on screen, so knock him back the other way on screen.
+    player.body.vx = -player.body.facing * PLAYER.knockback * 0.5 * player.body.gdir;
     const c = player.center();
     particles.burst(c.x, c.y, '#ff8b7a', 18, 6, { gravity: 4, life: 0.7 });
     if (run.hearts <= 0) lose(cause);
@@ -219,6 +253,7 @@ export function createGame(seed) {
     if (run.mode !== MODE.PLAY) return;
     run.mode = MODE.WON;
     run.wonTime = run.time;
+    run.medal = medalFor(run.time);
     audio.win();
     if (run.best === 0 || run.time < run.best) {
       run.best = Math.floor(run.time);
@@ -229,10 +264,18 @@ export function createGame(seed) {
   }
 
   function step(dt, act) {
+    // The view-turn eases toward its half turn over FLIP.turnTime, so a flip pressed mid-turn
+    // simply reverses from wherever the world is.
+    if (run.flipT < 1) {
+      run.flipT = Math.min(1, run.flipT + dt / FLIP.turnTime);
+      const k = run.flipT * run.flipT * (3 - 2 * run.flipT);
+      run.flipAngle = run.flipFrom + (run.flipTo - run.flipFrom) * k;
+    }
     run.messageTime = Math.max(0, run.messageTime - dt);
     run.shake *= Math.exp(-dt * 7);
     run.hurtFlash = Math.max(0, run.hurtFlash - dt * 1.6);
-    run.flipFlash = Math.max(0, run.flipFlash - dt * 2.2);
+    run.flipFlash = Math.max(0, run.flipFlash - dt * 3.6);
+    run.shardFlash = Math.max(0, run.shardFlash - dt * 1.1);
     run.invuln = Math.max(0, run.invuln - dt);
 
     if (run.mode === MODE.TITLE) {
@@ -249,8 +292,13 @@ export function createGame(seed) {
       run.time += dt;
       if (act.flip) doFlip();
       if (act.jump) player.jump();
-      player.update(dt, act.move);
-      drifters.update(dt, run.time);
+      // The world is turned over while gravity points up, so screen-left is the miner's left: the
+      // walk key is read in screen space and translated into the rotated world. The sprite turns
+      // with the key, so his face points the way he walks on screen.
+      player.update(dt, player.body.gdir < 0 ? -act.move : act.move, act.move);
+      // The rift answers what the miner carries: every shard on the belt draws the drifters in
+      // faster, and once the gate wakes they hunt at a run.
+      drifters.update(dt, run.time, { shards: run.shards, target: player.center(), gateOpen: run.gateOpen });
       particles.update(dt, player.body.gdir);
 
       for (let i = 0; i < act.dig; i += 1) mineAt(act.mouse.x, act.mouse.y);
@@ -282,6 +330,50 @@ export function createGame(seed) {
     const ty = clampCam(c.y * TILE - VIEW.height / 2, 0, WORLD.height * TILE - VIEW.height);
     cam.x = lerp(cam.x, tx, 1 - Math.exp(-dt * 9));
     cam.y = lerp(cam.y, ty, 1 - Math.exp(-dt * 9));
+  }
+
+  /** The miner's middle, in screen pixels: the point the view turns around. */
+  function playerScreen() {
+    const c = player.center();
+    return { x: c.x * TILE - cam.x, y: c.y * TILE - cam.y };
+  }
+
+  /** A point in the world (in tiles) as screen pixels, through the current view turn. */
+  function project(wx, wy) {
+    const p = playerScreen();
+    const dx = wx * TILE - cam.x - p.x;
+    const dy = wy * TILE - cam.y - p.y;
+    const cos = Math.cos(run.flipAngle);
+    const sin = Math.sin(run.flipAngle);
+    return { x: p.x + dx * cos - dy * sin, y: p.y + dx * sin + dy * cos };
+  }
+
+  /** The tile under a screen point, undoing the camera and the view turn. */
+  function tileAt(sx, sy) {
+    const p = playerScreen();
+    const dx = sx - p.x;
+    const dy = sy - p.y;
+    const cos = Math.cos(-run.flipAngle);
+    const sin = Math.sin(-run.flipAngle);
+    return {
+      x: Math.floor((p.x + dx * cos - dy * sin + cam.x) / TILE),
+      y: Math.floor((p.y + dx * sin + dy * cos + cam.y) / TILE),
+    };
+  }
+
+  function nearestShard() {
+    const c = player.center();
+    let best = null;
+    let bestD = Infinity;
+    for (const shard of world.shards) {
+      if (shard.found) continue;
+      const d = Math.hypot(shard.x + 0.5 - c.x, shard.y + 0.5 - c.y);
+      if (d < bestD) {
+        bestD = d;
+        best = shard;
+      }
+    }
+    return best ? { shard: best, distance: bestD } : null;
   }
 
   function buySlot(index) {
@@ -320,6 +412,10 @@ export function createGame(seed) {
     lose,
     win,
     inGate,
+    nearestShard,
+    playerScreen,
+    project,
+    tileAt,
     STEP,
   };
 }

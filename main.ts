@@ -1,4 +1,4 @@
-// The entrypoint: hand in Skyfall Quarry. Runs on Node 22's standard library alone, with no network.
+// The entrypoint: hand in Riftfall Quarry. Runs on Node 22's standard library alone, with no network.
 // It copies game/ and screenshots/ out of this repository into /output and writes /output/dossier.json
 // with make.fun's own dossier library, under the caps the scorer enforces. Outside the grader,
 // MAKEFUN_OUTPUT_DIR stands in for /output:

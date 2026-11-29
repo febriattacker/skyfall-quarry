@@ -1,4 +1,4 @@
-// All of Skyfall Quarry's sound is synthesized here with WebAudio: no files, no network, nothing to
+// All of Riftfall Quarry's sound is synthesized here with WebAudio: no files, no network, nothing to
 // load. The browser only allows audio after a gesture, so unlock() is called from the first key or
 // click and every later sound is a short envelope over an oscillator or a noise buffer.
 export function createAudio() {

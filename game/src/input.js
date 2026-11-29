@@ -1,8 +1,6 @@
 // Keyboard and mouse, read into the few actions the game understands. Edges (a key pressed once) are
 // queued and consumed by the simulation, so a tap is never lost between frames; the mouse is kept in
 // canvas pixels and in tiles, and a right click places just as a left click mines.
-import { TILE } from './config.js';
-
 export function createInput(canvas, view, audio) {
   const held = new Set();
   const pressed = new Set();
@@ -95,12 +93,6 @@ export function createInput(canvas, view, audio) {
       const out = actions.slice();
       actions.length = 0;
       return out;
-    },
-    /** Tile under the pointer, given the camera's world offset. */
-    tileUnder(camX, camY) {
-      mouse.tx = Math.floor((camX + mouse.x) / TILE);
-      mouse.ty = Math.floor((camY + mouse.y) / TILE);
-      return { x: mouse.tx, y: mouse.ty };
     },
   };
 }

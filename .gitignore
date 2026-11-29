@@ -1,2 +1,4 @@
 out/
 node_modules/
+.shots/
+.chrome-tmp/

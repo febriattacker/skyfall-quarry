@@ -15,6 +15,12 @@ export function createPlayer(world) {
     coyote: 0,
     flipLock: 0,
     spin: 0,
+    charges: PLAYER.charges,
+    chargeProgress: 0,
+    airborneLock: false,
+    leftGround: false,
+    airSince: 0,
+    airFlips: 0,
   };
 
   function spawn(x) {
@@ -28,6 +34,12 @@ export function createPlayer(world) {
     body.coyote = 0;
     body.flipLock = 0;
     body.spin = 0;
+    body.charges = PLAYER.charges;
+    body.chargeProgress = 0;
+    body.airborneLock = false;
+    body.leftGround = false;
+    body.airSince = 0;
+    body.airFlips = 0;
   }
 
   function blocked(x, y) {
@@ -41,22 +53,34 @@ export function createPlayer(world) {
     return false;
   }
 
-  /** Turn the miner's gravity over. True when the flip happened, false while it recharges. */
+  /** Turn the miner's gravity over, spending one charge. True when the flip happened.
+   *  A flip is refused while the anchor recharges, with no charges left, or in mid-air after a
+   *  flip: the miner must land before the generator can pull the sky back underneath it. */
   function flip() {
-    if (body.flipLock > 0) return false;
+    if (body.flipLock > 0 || body.charges < 1) return false;
+    const inAir = body.airborneLock;
+    // One take-back is allowed in the first moments off the ground; after that, no flip until landing.
+    if (inAir && (body.airSince > PLAYER.flipGrace || body.airFlips > 0)) return false;
+    body.charges -= 1;
+    body.chargeProgress = 0;
     body.gdir = -body.gdir;
     body.vy *= -0.22;
     body.flipLock = PLAYER.flipCooldown;
     body.spin = 1;
+    body.airborneLock = true;
+    body.leftGround = false;
+    body.airFlips = inAir ? 1 : 0;
     return true;
   }
 
-  function update(dt, move) {
+  /** `move` is the walk direction in the world; `look` is the same walk read on screen. The sprite
+   *  is drawn upright on screen in either gravity, so it turns by `look`, not by the world `move`. */
+  function update(dt, move, look = move) {
     body.flipLock = Math.max(0, body.flipLock - dt);
     body.spin = Math.max(0, body.spin - dt * 3.4);
 
     body.vx = move * PLAYER.speed;
-    if (move !== 0) body.facing = move === 0 ? body.facing : Math.sign(move);
+    if (look !== 0) body.facing = Math.sign(look);
 
     body.vy += PLAYER.gravity * body.gdir * dt;
     body.vy = Math.max(-PLAYER.maxFall, Math.min(PLAYER.maxFall, body.vy));
@@ -93,6 +117,31 @@ export function createPlayer(world) {
     if (body.onGround) body.coyote = PLAYER.coyote;
     else body.coyote = Math.max(0, body.coyote - dt);
 
+    // The anchor only lets go of a flip once the miner has landed from the last one; the first
+    // PLAYER.flipGrace seconds of air keep one take-back open.
+    if (!body.onGround) {
+      body.leftGround = true;
+      body.airSince += dt;
+    } else {
+      body.airSince = 0;
+      body.airFlips = 0;
+      if (body.leftGround) {
+        body.airborneLock = false;
+        body.leftGround = false;
+      }
+    }
+
+    // Charges trickle back anywhere, and quickly while the miner stands still on solid rock.
+    if (body.charges < PLAYER.maxCharges) {
+      const rate = body.onGround && move === 0 ? PLAYER.chargeStill : PLAYER.chargeRegen;
+      body.chargeProgress += rate * dt;
+      while (body.chargeProgress >= 1 && body.charges < PLAYER.maxCharges) {
+        body.charges += 1;
+        body.chargeProgress -= 1;
+      }
+      if (body.charges >= PLAYER.maxCharges) body.chargeProgress = 0;
+    }
+
     if (blocked(body.x, body.y)) {
       // A block was set down across the body from another side: ease it out of the way.
       body.y += body.gdir * 0.9;
@@ -125,5 +174,13 @@ export function createPlayer(world) {
     return { x: body.x + PLAYER.width / 2, y: body.y + PLAYER.height / 2 };
   }
 
-  return { body, spawn, update, jump, flip, reaches, overlaps, center, blocked };
+  /** Why a flip would be refused right now, or '' when it is ready. */
+  function flipBlocker() {
+    if (body.airborneLock && (body.airSince > PLAYER.flipGrace || body.airFlips > 0)) return 'Land before you flip again';
+    if (body.charges < 1) return 'No flip charges — the anchor is refilling';
+    if (body.flipLock > 0) return 'The anchor is still recharging';
+    return '';
+  }
+
+  return { body, spawn, update, jump, flip, flipBlocker, reaches, overlaps, center, blocked };
 }

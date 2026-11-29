@@ -1,4 +1,4 @@
-// Every tuning number of Skyfall Quarry in one place: the drawing surface, the size of the world,
+// Every tuning number of Riftfall Quarry in one place: the drawing surface, the size of the world,
 // the block kinds and their palette, the sky, the player's body and the drifters. Tiles are the
 // unit of length and seconds the unit of time.
 
@@ -21,6 +21,9 @@ export const GATE_HALF = 1;
 export const SHARD_COUNT = 6;
 /** The player's hearts. */
 export const HEARTS = 3;
+/** Win medals, in seconds: a quick descent is a Rift Ace, a steady one a Deep Diver, the rest a
+ *  Quarry Hand. The best run keeps its medal, so a clean line is worth chasing again. */
+export const PAR = { riftAce: 150, deepDiver: 240 };
 
 export const BLOCK = { AIR: 0, CAP: 1, SLATE: 2, COPPER: 3, SHARD: 4, ANCHOR: 5, HOLLOW: 6 };
 
@@ -51,8 +54,17 @@ export const PLAYER = {
   maxFall: 34,
   reach: 5.8,
   buildReach: 6.4,
-  flipCooldown: 0.26,
+  flipCooldown: 0.06,
+  /** A flip pressed this soon after leaving the ground is still allowed, so a mistaken flip can be
+   *  taken back before the miner is really airborne. */
+  flipGrace: 0.15,
   coyote: 0.1,
+  /** Flip charges: the miner starts with this many, and the generator holds at most maxCharges. */
+  charges: 3,
+  maxCharges: 4,
+  /** Charges regained per second: a slow trickle anywhere, fast while standing still on solid rock. */
+  chargeRegen: 0.3,
+  chargeStill: 1.1,
   invuln: 1.15,
   knockback: 7,
 };
@@ -60,6 +72,9 @@ export const PLAYER = {
 /** How many drifters patrol the rift, and how big they are. */
 export const DRIFTERS = 4;
 export const DRIFTER = { size: 1, speed: 2.1, damage: 1 };
+/** Each shard the miner carries makes the drifters faster and more likely to hunt instead of
+ *  patrol; five shards has them leaning on the miner almost fully. */
+export const HUNT = { speedPerShard: 0.14, pullPerShard: 0.22, gateRush: 1.2 };
 
 /** The sky is a glowing rift: dark at the far edges, cold teal where the two islands meet. */
 export const SKY = {
@@ -71,3 +86,6 @@ export const SKY = {
 };
 
 export const BEST_KEY = 'skyfall-quarry-best';
+
+/** How long the whole view takes to turn over when gravity flips, in seconds. */
+export const FLIP = { turnTime: 0.42 };

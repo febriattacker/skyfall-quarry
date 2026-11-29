@@ -1,8 +1,8 @@
 // Everything the player sees: the rift sky, the two islands, the shards, the drifters, the miner and
 // the HUD. The renderer reads the game state and never changes it, so a screenshot is just a draw of
 // a state staged by shots.js.
-import { BLOCK, BLOCKS, GATE_HALF, HEARTS, HOTBAR, PLAYER, SKY, TILE, VIEW, WORLD } from './config.js';
-import { MODE } from './game.js';
+import { BLOCK, BLOCKS, GATE_HALF, HEARTS, HOTBAR, PLAYER, SHARD_COUNT, SKY, TILE, VIEW, WORLD } from './config.js';
+import { MODE, medalFor } from './game.js';
 import { clamp, hash2, lerp } from './random.js';
 
 const MONO = "'Consolas', 'SFMono-Regular', 'DejaVu Sans Mono', monospace";
@@ -193,17 +193,20 @@ export function createRenderer(canvas, seed) {
     }
 
     if (id === BLOCK.COPPER) {
-      ctx.fillStyle = '#e79a55';
+      // The hanging island's crystal seams burn brighter; their glow is laid over the rock in
+      // drawVeinGlow, so the upside-down zone reads at a glance.
+      const overhead = y <= world.ceilingFace(x);
+      ctx.fillStyle = overhead ? '#ffc773' : '#e79a55';
       for (let i = 0; i < 3; i += 1) {
         const ox = 5 + hash2(x * 3 + i, y * 5) * (TILE - 10);
         const oy = 5 + hash2(x * 7, y * 3 + i) * (TILE - 10);
         ctx.beginPath();
-        ctx.arc(px + ox, py + oy, 2.4, 0, 6.283);
+        ctx.arc(px + ox, py + oy, overhead ? 3.1 : 2.4, 0, 6.283);
         ctx.fill();
       }
-      ctx.fillStyle = 'rgba(255, 210, 160, 0.55)';
+      ctx.fillStyle = overhead ? 'rgba(255, 248, 222, 0.95)' : 'rgba(255, 210, 160, 0.55)';
       ctx.beginPath();
-      ctx.arc(px + 7, py + 7, 1.2, 0, 6.283);
+      ctx.arc(px + 7, py + 7, overhead ? 2 : 1.2, 0, 6.283);
       ctx.fill();
     }
 
@@ -246,6 +249,15 @@ export function createRenderer(canvas, seed) {
       }
     }
 
+    // Blocks set while the miner hangs from the sky are welded to the block above them: a cold
+    // seam on their sky-facing edge is the mark of a ceiling build.
+    if (world.orientation(x, y) < 0) {
+      ctx.fillStyle = 'rgba(111, 242, 216, 0.55)';
+      ctx.fillRect(px + 2, py + 2, TILE - 4, 2);
+      ctx.fillStyle = 'rgba(111, 242, 216, 0.2)';
+      ctx.fillRect(px + TILE / 2 - 4, py + 4, 8, 3);
+    }
+
     // Bevel only where the block meets sky, so the islands read as carved slabs.
     if (!world.solid(x, y - 1)) {
       ctx.fillStyle = def.light;
@@ -269,7 +281,7 @@ export function createRenderer(canvas, seed) {
     }
   }
 
-  /** A soft halo over every shard still buried, drawn after the rock so it shows through it. */
+  /** A bright halo over every shard still buried, drawn after the rock so it shows through it. */
   function drawShardHalo(game) {
     const time = game.run.time;
     for (const shard of game.world.shards) {
@@ -277,11 +289,15 @@ export function createRenderer(canvas, seed) {
       const cx = shard.x * TILE + TILE / 2;
       const cy = shard.y * TILE + TILE / 2;
       const pulse = 0.5 + 0.5 * Math.sin(time * 2.4 + shard.x * 0.5);
-      const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, TILE * 2.4);
-      g.addColorStop(0, `rgba(130, 255, 236, ${0.22 + pulse * 0.12})`);
+      const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, TILE * 3.1);
+      g.addColorStop(0, `rgba(175, 255, 243, ${0.34 + pulse * 0.18})`);
+      g.addColorStop(0.42, `rgba(120, 255, 232, ${0.16 + pulse * 0.09})`);
       g.addColorStop(1, 'rgba(95, 242, 214, 0)');
       ctx.fillStyle = g;
-      ctx.fillRect(cx - TILE * 2.4, cy - TILE * 2.4, TILE * 4.8, TILE * 4.8);
+      ctx.fillRect(cx - TILE * 3.1, cy - TILE * 3.1, TILE * 6.2, TILE * 6.2);
+      // A hot core so a buried shard reads through a whole wall of rock.
+      ctx.fillStyle = `rgba(205, 255, 248, ${0.1 + pulse * 0.09})`;
+      ctx.fillRect(cx - TILE * 0.9, cy - TILE * 0.9, TILE * 1.8, TILE * 1.8);
     }
   }
 
@@ -301,6 +317,31 @@ export function createRenderer(canvas, seed) {
       }
     }
     drawShardHalo(game);
+    drawVeinGlow(game);
+  }
+
+  /** Warm light seeping out of the hanging island's crystal seams, laid over the rock so the
+   *  upside-down zone reads at a glance instead of looking like the quarry floor. */
+  function drawVeinGlow(game) {
+    const { world, run } = game;
+    const x0 = Math.max(0, Math.floor(game.cam.x / TILE) - 1);
+    const x1 = Math.min(WORLD.width - 1, Math.ceil((game.cam.x + VIEW.width) / TILE) + 1);
+    const y0 = Math.max(0, Math.floor(game.cam.y / TILE) - 1);
+    const y1 = Math.min(WORLD.height - 1, Math.ceil((game.cam.y + VIEW.height) / TILE) + 1);
+    for (let y = y0; y <= y1; y += 1) {
+      for (let x = x0; x <= x1; x += 1) {
+        if (world.get(x, y) !== BLOCK.COPPER || y > world.ceilingFace(x)) continue;
+        const cx = x * TILE + TILE / 2;
+        const cy = y * TILE + TILE / 2;
+        const pulse = 0.5 + 0.5 * Math.sin(run.time * 2.1 + x * 0.7 + y * 0.5);
+        const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, TILE * 1.9);
+        g.addColorStop(0, `rgba(255, 186, 108, ${0.24 + pulse * 0.14})`);
+        g.addColorStop(0.5, `rgba(255, 150, 80, ${0.1 + pulse * 0.06})`);
+        g.addColorStop(1, 'rgba(255, 150, 80, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(cx - TILE * 1.9, cy - TILE * 1.9, TILE * 3.8, TILE * 3.8);
+      }
+    }
   }
 
   function drawGate(game) {
@@ -327,9 +368,9 @@ export function createRenderer(canvas, seed) {
     const fieldY = base - TILE * 3;
     if (open) {
       const g = ctx.createLinearGradient(0, fieldY, 0, base);
-      g.addColorStop(0, `rgba(120, 255, 236, ${0.18 + pulse * 0.14})`);
-      g.addColorStop(0.5, `rgba(160, 255, 240, ${0.46 + pulse * 0.22})`);
-      g.addColorStop(1, 'rgba(110, 240, 220, 0.1)');
+      g.addColorStop(0, `rgba(120, 255, 236, ${0.26 + pulse * 0.16})`);
+      g.addColorStop(0.5, `rgba(190, 255, 244, ${0.6 + pulse * 0.24})`);
+      g.addColorStop(1, 'rgba(110, 240, 220, 0.16)');
       ctx.fillStyle = g;
       ctx.fillRect(fieldX, fieldY, fieldW, TILE * 3);
       for (let i = 0; i < 5; i += 1) {
@@ -341,7 +382,7 @@ export function createRenderer(canvas, seed) {
       }
       const beam = ctx.createLinearGradient(0, base - TILE * 9, 0, base);
       beam.addColorStop(0, 'rgba(140, 255, 238, 0)');
-      beam.addColorStop(1, `rgba(140, 255, 238, ${0.12 + pulse * 0.08})`);
+      beam.addColorStop(1, `rgba(140, 255, 238, ${0.18 + pulse * 0.1})`);
       ctx.fillStyle = beam;
       ctx.fillRect(cx - 16, base - TILE * 9, 32, TILE * 9);
     } else {
@@ -366,14 +407,15 @@ export function createRenderer(canvas, seed) {
       ctx.save();
       ctx.translate(x, y);
       const alpha = 0.2 + 0.1 * Math.sin(game.run.time * 4 + d.phase);
-      const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, TILE * 1.6);
-      halo.addColorStop(0, `rgba(255, 120, 150, ${0.34 + alpha})`);
+      const hot = game.run.gateOpen || game.run.shards >= 4;
+      const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, TILE * (hot ? 2 : 1.6));
+      halo.addColorStop(0, `rgba(255, ${hot ? 96 : 120}, ${hot ? 110 : 150}, ${0.34 + alpha})`);
       halo.addColorStop(1, 'rgba(255, 120, 150, 0)');
       ctx.fillStyle = halo;
       ctx.fillRect(-TILE * 1.6, -TILE * 1.6, TILE * 3.2, TILE * 3.2);
 
       ctx.rotate(d.spin);
-      ctx.fillStyle = d.hurt > 0 ? '#ffd0d8' : '#e95f7c';
+      ctx.fillStyle = d.hurt > 0 ? '#ffd0d8' : hot ? '#ff4f6d' : '#e95f7c';
       ctx.beginPath();
       const r = TILE * 0.52;
       for (let i = 0; i < 8; i += 1) {
@@ -425,9 +467,9 @@ export function createRenderer(canvas, seed) {
     ctx.fillRect(-w * 0.36, h * 0.2 + step * 2, w * 0.3, h * 0.12);
     ctx.fillRect(w * 0.06, h * 0.2 - step * 2, w * 0.3, h * 0.12);
 
-    // Torso and pack.
+    // Torso and pack; the pack hangs on the back, whichever way he turns.
     ctx.fillStyle = '#8a5a2b';
-    ctx.fillRect(-w * 0.72, -h * 0.12, w * 0.28, h * 0.34);
+    ctx.fillRect(body.facing > 0 ? -w * 0.72 : w * 0.44, -h * 0.12, w * 0.28, h * 0.34);
     ctx.fillStyle = '#ff9e4f';
     roundRect(ctx, -w * 0.44, -h * 0.16, w * 0.88, h * 0.42, 4);
     ctx.fill();
@@ -618,6 +660,54 @@ export function createRenderer(canvas, seed) {
     text(ctx, 'SPACE FLIPS', x + 44, y + 31, { size: 10, color: DIM, font: MONO, spacing: 1 });
   }
 
+  /** The flip charges, right beside the gravity gauge: filled diamonds for charges held, with the
+   *  next one brightening as the anchor recharges. */
+  function drawCharges(body) {
+    const x = 174;
+    const y = VIEW.height - 92;
+    panel(x, y, 116, 44, { radius: 10 });
+    text(ctx, 'FLIP CHARGE', x + 12, y + 13, { size: 9, color: DIM, font: MONO, spacing: 2 });
+    for (let i = 0; i < PLAYER.maxCharges; i += 1) {
+      const px = x + 17 + i * 18;
+      const py = y + 30;
+      const full = i < body.charges;
+      const filling = i === body.charges ? Math.min(1, body.chargeProgress) : 0;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = full ? ACCENT : `rgba(111, 242, 216, ${0.08 + filling * 0.42})`;
+      ctx.fillRect(-5, -5, 10, 10);
+      ctx.strokeStyle = full ? 'rgba(214, 255, 250, 0.85)' : 'rgba(130, 165, 190, 0.4)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-5, -5, 10, 10);
+      ctx.restore();
+    }
+  }
+
+  /** The moment a shard comes home: the count flashes big in the middle of the screen. */
+  function drawShardFlash(run) {
+    if (run.shardFlash <= 0) return;
+    const age = 1 - run.shardFlash;
+    const scale = 1 + 0.26 * Math.max(0, 1 - age / 0.18);
+    const alpha = Math.min(1, run.shardFlash / 0.35);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(VIEW.width / 2, VIEW.height / 2 - 18);
+    ctx.scale(scale, scale);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 96px ${MONO}`;
+    ctx.shadowColor = ACCENT;
+    ctx.shadowBlur = 30;
+    ctx.fillStyle = '#edfffb';
+    ctx.fillText(`${run.shards}/${SHARD_COUNT}`, 0, 0);
+    ctx.shadowBlur = 0;
+    ctx.font = `700 14px ${MONO}`;
+    ctx.fillStyle = ACCENT;
+    ctx.fillText(run.shards >= SHARD_COUNT ? 'THE GATE IS AWAKE' : 'SKY SHARD', 0, 74);
+    ctx.restore();
+  }
+
   function drawHint() {
     const w = 288;
     const x = VIEW.width - 34 - w;
@@ -634,8 +724,9 @@ export function createRenderer(canvas, seed) {
 
   function drawGateArrow(game) {
     if (!game.run.gateOpen) return;
-    const gx = game.gate.x * TILE + TILE / 2 - game.cam.x;
-    const gy = game.gate.y * TILE - game.cam.y;
+    const at = game.project(game.gate.x + 0.5, game.gate.y);
+    const gx = at.x;
+    const gy = at.y;
     const pad = 90;
     if (gx > pad && gx < VIEW.width - pad && gy > pad && gy < VIEW.height - pad) return;
     const cx = VIEW.width / 2;
@@ -657,6 +748,43 @@ export function createRenderer(canvas, seed) {
     ctx.fill();
     ctx.restore();
     text(ctx, 'GATE', x, y + 26, { size: 10, color: ACCENT, align: 'center', font: MONO, spacing: 2 });
+  }
+
+  /** A pointer to the nearest shard still buried, so exploring the quarry has a direction. */
+  function drawShardCompass(game) {
+    if (game.run.mode !== MODE.PLAY) return;
+    const near = game.nearestShard();
+    if (!near) return;
+    const at = game.project(near.shard.x + 0.5, near.shard.y + 0.5);
+    const gx = at.x;
+    const gy = at.y;
+    const pad = 92;
+    if (gx > pad && gx < VIEW.width - pad && gy > pad && gy < VIEW.height - pad) return;
+    const cx = VIEW.width / 2;
+    const cy = VIEW.height / 2;
+    const angle = Math.atan2(gy - cy, gx - cx);
+    const x = clamp(gx, pad, VIEW.width - pad);
+    const y = clamp(gy, pad, VIEW.height - pad);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = ACCENT;
+    ctx.globalAlpha = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(12, 0);
+    ctx.lineTo(-7, -8);
+    ctx.lineTo(-3, 0);
+    ctx.lineTo(-7, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    text(ctx, `${Math.max(1, Math.round(near.distance))}`, x, y + 23, {
+      size: 10,
+      color: ACCENT,
+      align: 'center',
+      font: MONO,
+      spacing: 1,
+    });
   }
 
   function drawMessage(run) {
@@ -700,7 +828,7 @@ export function createRenderer(canvas, seed) {
       ctx.restore();
     }
 
-    text(ctx, 'SKYFALL', cx, 214, { size: 104, color: '#eafcff', align: 'center', weight: 800, spacing: 12 });
+    text(ctx, 'RIFTFALL', cx, 214, { size: 104, color: '#eafcff', align: 'center', weight: 800, spacing: 10 });
     text(ctx, 'QUARRY', cx, 316, { size: 104, color: ACCENT, align: 'center', weight: 800, spacing: 22 });
 
     ctx.fillStyle = 'rgba(111, 242, 216, 0.35)';
@@ -720,7 +848,7 @@ export function createRenderer(canvas, seed) {
     const lines = [
       ['A / D', 'walk'],
       ['W', 'jump'],
-      ['SPACE', 'flip gravity'],
+      ['SPACE', 'flip (1 charge)'],
       ['LMB', 'mine'],
       ['RMB', 'build'],
     ];
@@ -732,7 +860,7 @@ export function createRenderer(canvas, seed) {
       text(ctx, line[1], x, y + 20, { size: 13, color: '#7d94a8', align: 'center' });
     });
     if (run.best > 0) {
-      text(ctx, `BEST RUN ${clock(run.best)}`, cx, 640, { size: 12, color: '#8fa7bd', align: 'center', font: MONO, spacing: 2 });
+      text(ctx, `BEST RUN ${clock(run.best)}  ·  ${medalFor(run.best)}`, cx, 640, { size: 12, color: '#8fa7bd', align: 'center', font: MONO, spacing: 2 });
     }
     ctx.restore();
   }
@@ -774,8 +902,14 @@ export function createRenderer(canvas, seed) {
       text(ctx, s[0], sx, y + 172, { size: 10, color: DIM, align: 'center', font: MONO, spacing: 2 });
       text(ctx, s[1], sx, y + 202, { size: 28, color: won ? ACCENT : '#e9f6ff', align: 'center', font: MONO });
     });
-    if (won && run.newBest) {
-      text(ctx, 'NEW BEST', VIEW.width / 2, y + 240, { size: 12, color: WARM, align: 'center', font: MONO, spacing: 3 });
+    if (won) {
+      text(ctx, `${run.medal}${run.newBest ? '  ·  NEW BEST' : ''}`, VIEW.width / 2, y + 240, {
+        size: 12,
+        color: WARM,
+        align: 'center',
+        font: MONO,
+        spacing: 3,
+      });
     }
     const pulse = 0.55 + 0.45 * Math.sin(run.time * 3);
     text(ctx, 'PRESS R OR ENTER TO RUN AGAIN', VIEW.width / 2, y + 282, {
@@ -806,15 +940,18 @@ export function createRenderer(canvas, seed) {
 
   function drawHud(game) {
     const { run, player } = game;
-    text(ctx, 'SKYFALL QUARRY', 30, 15, { size: 10, color: 'rgba(233, 246, 255, 0.5)', font: MONO, spacing: 3 });
+    text(ctx, 'RIFTFALL QUARRY', 30, 15, { size: 10, color: 'rgba(233, 246, 255, 0.5)', font: MONO, spacing: 3 });
     drawHearts(run);
     drawShardCounter(run);
     drawTimer(run);
     drawHotbar(run);
     drawGravity(run, player.body);
+    drawCharges(player.body);
     drawHint();
     drawGateArrow(game);
+    drawShardCompass(game);
     drawMessage(run);
+    drawShardFlash(run);
   }
 
   function draw(game, opts = {}) {
@@ -826,8 +963,15 @@ export function createRenderer(canvas, seed) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     drawSky(run.time);
 
+    // The whole view turns over about the miner when gravity flips: sky, rock and drifters roll
+    // together, while the HUD, the cards and the miner stay upright and readable.
+    const pivot = game.playerScreen();
     ctx.save();
     ctx.translate(sx, sy);
+    ctx.save();
+    ctx.translate(pivot.x, pivot.y);
+    ctx.rotate(run.flipAngle);
+    ctx.translate(-pivot.x, -pivot.y);
     drawStars(game.cam.x, game.cam.y, run.time);
     drawFarRocks(game.cam.x, game.cam.y);
 
@@ -844,6 +988,7 @@ export function createRenderer(canvas, seed) {
       drawDrifters(game);
     }
     ctx.restore();
+    ctx.restore();
 
     // A soft vignette keeps the eye on the rift.
     const vig = ctx.createRadialGradient(VIEW.width / 2, VIEW.height / 2, VIEW.height * 0.42, VIEW.width / 2, VIEW.height / 2, VIEW.height * 0.95);
@@ -858,7 +1003,8 @@ export function createRenderer(canvas, seed) {
       ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     }
     if (run.flipFlash > 0.01) {
-      ctx.fillStyle = `rgba(140, 255, 240, ${run.flipFlash * 0.06})`;
+      // A bright, brief wash masks the instant the view starts to turn.
+      ctx.fillStyle = `rgba(196, 255, 246, ${run.flipFlash * 0.3})`;
       ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     }
 

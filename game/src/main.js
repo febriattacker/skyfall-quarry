@@ -75,7 +75,7 @@ function runGame() {
       if (clicks.dig + clicks.place > 0) game.restart();
     }
 
-    const hover = input.tileUnder(game.cam.x, game.cam.y);
+    const hover = game.tileAt(input.mouse.x, input.mouse.y);
     game.hover = input.mouse.inside ? hover : null;
 
     const act = {
