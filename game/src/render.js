@@ -53,6 +53,20 @@ export function createRenderer(canvas, seed) {
     stars.push({ x: nx * 2100, y: ny * 1500, r: 0.9 + hash2(i, 33) * 1.9, p: hash2(i, 5) * 6.283 });
   }
 
+  // Rain lives in screen space, so it keeps falling down the screen even when the view has turned
+  // over with the miner's gravity.
+  const rain = [];
+  for (let i = 0; i < 190; i += 1) {
+    rain.push({
+      x: hash2(i, 401) * 1600 - 160,
+      y: hash2(i, 402) * 1100,
+      len: 14 + hash2(i, 403) * 34,
+      speed: 620 + hash2(i, 404) * 620,
+      alpha: 0.16 + hash2(i, 405) * 0.4,
+      wide: hash2(i, 406) > 0.86,
+    });
+  }
+
   const farRocks = [];
   for (let i = 0; i < 9; i += 1) {
     farRocks.push({
@@ -117,6 +131,130 @@ export function createRenderer(canvas, seed) {
       ctx.fill();
     }
     ctx.restore();
+  }
+
+  /** The storm's shade: a huge fill inside the turned view, so sky and rock darken evenly at any
+   *  flip angle. Drawn before the miner and the storm's own shards so those stay bright. */
+  function drawStormTint(game) {
+    const dark = game.storm.dark;
+    if (dark <= 0.01) return;
+    ctx.fillStyle = `rgba(3, 9, 22, ${0.52 * dark})`;
+    ctx.fillRect(-2600, -2600, 6200, 6200);
+    ctx.fillStyle = `rgba(28, 54, 92, ${0.16 * dark})`;
+    ctx.fillRect(-2600, -2600, 6200, 6200);
+  }
+
+  function drawRain(game) {
+    const dark = game.storm.dark;
+    if (dark < 0.02) return;
+    const t = game.run.time;
+    const span = VIEW.height + 160;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const drop of rain) {
+      const y = ((drop.y + t * drop.speed) % span) - 80;
+      const x = (((drop.x - t * 90) % 1600) + 1600) % 1600 - 160;
+      const lean = drop.len * 0.26;
+      ctx.globalAlpha = Math.min(1, drop.alpha * dark);
+      ctx.strokeStyle = drop.wide ? 'rgba(214, 240, 255, 0.95)' : 'rgba(150, 205, 240, 0.85)';
+      ctx.lineWidth = drop.wide ? 2.2 : 1.1;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + lean, y + drop.len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** Storm shards: the same teal crystal as a buried shard, smaller, with a bright trail so it
+   *  reads as falling through the rain. */
+  function drawStormShards(game) {
+    const time = game.run.time;
+    for (const shard of game.storm.shards) {
+      const cx = shard.x * TILE;
+      const cy = shard.y * TILE;
+      const fade = Math.min(1, shard.life / 0.9);
+      // The streak sits behind the shard along its fall, whichever way the storm is pouring.
+      const back = shard.dir > 0 ? -TILE * 2.4 : TILE * 2.4;
+      const trail = ctx.createLinearGradient(cx, cy + back, cx, cy);
+      trail.addColorStop(0, 'rgba(126, 255, 233, 0)');
+      trail.addColorStop(1, `rgba(126, 255, 233, ${0.5 * fade})`);
+      ctx.fillStyle = trail;
+      ctx.fillRect(cx - 2.5, Math.min(cy, cy + back), 5, TILE * 2.4);
+
+      const halo = ctx.createRadialGradient(cx, cy, 1, cx, cy, TILE * 1.7);
+      halo.addColorStop(0, `rgba(196, 255, 247, ${0.8 * fade})`);
+      halo.addColorStop(0.45, `rgba(95, 242, 214, ${0.28 * fade})`);
+      halo.addColorStop(1, 'rgba(95, 242, 214, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(cx - TILE * 1.7, cy - TILE * 1.7, TILE * 3.4, TILE * 3.4);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(Math.sin(time * 2.4 + shard.spin) * 0.45);
+      const r = TILE * 0.3;
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = '#d9fffb';
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.35);
+      ctx.lineTo(r, 0);
+      ctx.lineTo(0, r * 1.35);
+      ctx.lineTo(-r, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(95, 242, 214, 0.9)';
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.35);
+      ctx.lineTo(-r, 0);
+      ctx.lineTo(0, r * 1.35);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  /** Storm debris: a jagged chunk of rock tumbling down, warm-lit so it reads against the rain. */
+  function drawStormDebris(game) {
+    for (const rock of game.storm.debris) {
+      const cx = rock.x * TILE;
+      const cy = rock.y * TILE;
+      const r = rock.size * TILE * 0.5;
+      const back = rock.dir > 0 ? -TILE * 2.6 : TILE * 2.6;
+      const trail = ctx.createLinearGradient(cx, cy + back, cx, cy);
+      trail.addColorStop(0, 'rgba(210, 200, 190, 0)');
+      trail.addColorStop(1, 'rgba(210, 200, 190, 0.28)');
+      ctx.fillStyle = trail;
+      ctx.fillRect(cx - 3.5, Math.min(cy, cy + back), 7, TILE * 2.6);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rock.spin);
+      // A five-sided lump rather than a box, so it is never mistaken for a stone the quarry laid.
+      ctx.beginPath();
+      ctx.moveTo(-r, -r * 0.55);
+      ctx.lineTo(-r * 0.25, -r);
+      ctx.lineTo(r * 0.85, -r * 0.6);
+      ctx.lineTo(r, r * 0.45);
+      ctx.lineTo(r * 0.2, r);
+      ctx.lineTo(-r * 0.9, r * 0.5);
+      ctx.closePath();
+      ctx.fillStyle = '#3a4f68';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-r, -r * 0.55);
+      ctx.lineTo(-r * 0.25, -r);
+      ctx.lineTo(r * 0.85, -r * 0.6);
+      ctx.lineTo(r * 0.3, -r * 0.15);
+      ctx.lineTo(-r * 0.7, -r * 0.1);
+      ctx.closePath();
+      ctx.fillStyle = '#6a88a8';
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 158, 96, 0.9)';
+      ctx.beginPath();
+      ctx.arc(r * 0.1, r * 0.3, r * 0.26, 0, 6.283);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   function drawBlock(world, px, py, id, x, y, time) {
@@ -601,6 +739,93 @@ export function createRenderer(canvas, seed) {
     text(ctx, best, x, 58, { size: 11, color: DIM, align: 'right', font: MONO, spacing: 1 });
   }
 
+  /** The storm meter: the front's countdown and bar while it gathers, then the storm's own clock
+   *  while it rakes the quarry. The storm bonus is the run's score, kept beside the shard goal. */
+  function drawStormMeter(game) {
+    const s = game.storm;
+    const run = game.run;
+    const w = 330;
+    const h = 40;
+    const x = VIEW.width / 2 - w / 2;
+    const y = 80;
+    const active = s.phase === 'active';
+    const warn = s.phase === 'warn';
+    const pulse = 0.55 + 0.45 * Math.sin(run.time * (warn ? 10 : 4));
+    const stroke = active
+      ? 'rgba(255, 150, 96, 0.8)'
+      : warn
+        ? `rgba(255, 196, 110, ${0.45 + pulse * 0.55})`
+        : 'rgba(111, 242, 216, 0.2)';
+    panel(x, y, w, h, { fill: 'rgba(8, 16, 26, 0.82)', stroke, radius: 10 });
+
+    const label = active ? 'SHARD STORM' : warn ? 'STORM INCOMING' : 'STORM';
+    const tone = active ? '#ffb457' : warn ? '#ffd79a' : '#93a9bb';
+    text(ctx, label, x + 13, y + 13, { size: 10, color: tone, font: MONO, spacing: 2, alpha: warn ? pulse : 1 });
+    const remain = Math.max(0, s.timer);
+    const clockText = active ? clock(remain) : `0:${String(Math.ceil(remain)).padStart(2, '0')}`;
+    text(ctx, clockText, x + w - 13, y + 13, {
+      size: 12,
+      color: active ? '#ffd9a8' : '#cfe6f2',
+      align: 'right',
+      font: MONO,
+    });
+
+    // The bar fills as the front gathers, then drains as the storm passes.
+    const barX = x + 13;
+    const barY = y + 25;
+    const barW = w - 26;
+    const fill = active
+      ? Math.max(0, Math.min(1, s.timer / s.span))
+      : Math.max(0, Math.min(1, 1 - s.timer / s.span));
+    ctx.fillStyle = 'rgba(120, 155, 180, 0.2)';
+    ctx.fillRect(barX, barY, barW, 6);
+    const bar = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+    if (active || warn) {
+      bar.addColorStop(0, '#ff8a5c');
+      bar.addColorStop(1, '#ffd08a');
+    } else {
+      bar.addColorStop(0, 'rgba(111, 242, 216, 0.45)');
+      bar.addColorStop(1, 'rgba(111, 242, 216, 0.85)');
+    }
+    ctx.fillStyle = bar;
+    ctx.fillRect(barX, barY, barW * fill, 6);
+
+    // The storm score, apart from the shard goal so the win condition never blurs.
+    const bx = x + w + 10;
+    panel(bx, y, 148, h, { fill: 'rgba(8, 16, 26, 0.82)', stroke: 'rgba(111, 242, 216, 0.16)', radius: 10 });
+    text(ctx, 'STORM BONUS', bx + 12, y + 13, { size: 9, color: DIM, font: MONO, spacing: 1 });
+    text(ctx, `+${run.bonus}`, bx + 12, y + 28, {
+      size: 15,
+      color: run.bonusFlash > 0 ? '#ffffff' : ACCENT,
+      font: MONO,
+      alpha: 0.65 + run.bonusFlash * 0.35,
+    });
+  }
+
+  /** The loud warning a few seconds before a front lands. */
+  function drawStormWarning(game) {
+    const s = game.storm;
+    if (s.phase !== 'warn') return;
+    const pulse = 0.5 + 0.5 * Math.sin(game.run.time * 9);
+    const y = 172;
+    ctx.save();
+    ctx.globalAlpha = 0.78 + pulse * 0.22;
+    panel(VIEW.width / 2 - 238, y - 28, 476, 54, {
+      fill: 'rgba(34, 13, 8, 0.74)',
+      stroke: `rgba(255, 180, 87, ${0.4 + pulse * 0.6})`,
+      radius: 11,
+    });
+    text(ctx, 'STORM INCOMING', VIEW.width / 2, y - 6, { size: 22, color: '#ffcf7a', align: 'center', weight: 800, spacing: 5 });
+    text(ctx, `${Math.ceil(Math.max(0, s.timer))} SECONDS · SHARDS FALL · DEBRIS HITS`, VIEW.width / 2, y + 15, {
+      size: 9.5,
+      color: '#ffd7a8',
+      align: 'center',
+      font: MONO,
+      spacing: 1,
+    });
+    ctx.restore();
+  }
+
   function drawHotbar(run) {
     const size = 52;
     const gap = 8;
@@ -835,10 +1060,17 @@ export function createRenderer(canvas, seed) {
     ctx.fillRect(cx - 210, 378, 420, 1.5);
 
     text(ctx, 'A VOXEL SANDBOX WITH INVERTED GRAVITY', cx, 408, { size: 15, color: '#b9d3e2', align: 'center', font: MONO, spacing: 4 });
-    text(ctx, 'Mine the sky shards from both halves of the quarry, then bring them home.', cx, 446, {
+    text(ctx, 'Mine six sky shards from both halves of the quarry, then bring them home.', cx, 446, {
       size: 17,
       color: '#8fa7bd',
       align: 'center',
+    });
+    text(ctx, 'SHARD STORMS BREAK EVERY MINUTE — CATCH THE FALLING SHARDS, DODGE THE DEBRIS', cx, 472, {
+      size: 10,
+      color: '#c8a06a',
+      align: 'center',
+      font: MONO,
+      spacing: 1,
     });
 
     const pulse = 0.55 + 0.45 * Math.sin(t * 3);
@@ -872,7 +1104,7 @@ export function createRenderer(canvas, seed) {
     ctx.fillStyle = won ? 'rgba(3, 14, 16, 0.66)' : 'rgba(14, 4, 10, 0.72)';
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
 
-    const w = 560;
+    const w = 620;
     const h = 326;
     const x = VIEW.width / 2 - w / 2;
     const y = 196;
@@ -887,18 +1119,21 @@ export function createRenderer(canvas, seed) {
     });
     const reason = won
       ? 'Six shards brought home. The gate drinks the light.'
-      : run.cause === 'drifter'
-        ? 'The drifters wore your hearts down.'
-        : 'You fell out of the quarry and into open sky.';
+      : run.cause === 'storm'
+        ? 'The shard storm battered you out of the sky.'
+        : run.cause === 'drifter'
+          ? 'The drifters wore your hearts down.'
+          : 'You fell out of the quarry and into open sky.';
     text(ctx, reason, VIEW.width / 2, y + 108, { size: 16, color: '#93a9bb', align: 'center' });
 
     const stats = [
       ['TIME', clock(won ? run.wonTime : run.time)],
       ['SHARDS', `${run.shards}/${6}`],
       ['BLOCKS SET', String(run.placed)],
+      ['STORM BONUS', `+${run.bonus}`],
     ];
     stats.forEach((s, i) => {
-      const sx = x + 120 + i * 160;
+      const sx = x + 96 + i * 138;
       text(ctx, s[0], sx, y + 172, { size: 10, color: DIM, align: 'center', font: MONO, spacing: 2 });
       text(ctx, s[1], sx, y + 202, { size: 28, color: won ? ACCENT : '#e9f6ff', align: 'center', font: MONO });
     });
@@ -944,6 +1179,8 @@ export function createRenderer(canvas, seed) {
     drawHearts(run);
     drawShardCounter(run);
     drawTimer(run);
+    drawStormMeter(game);
+    drawStormWarning(game);
     drawHotbar(run);
     drawGravity(run, player.body);
     drawCharges(player.body);
@@ -979,16 +1216,27 @@ export function createRenderer(canvas, seed) {
     ctx.translate(-Math.round(game.cam.x), -Math.round(game.cam.y));
     drawWorld(game);
     drawGate(game);
+    drawDrifters(game);
+    ctx.restore();
+
+    // The storm's shade settles over sky and islands alike, but never over the miner or the storm's
+    // own shards and debris, so every threat stays readable in the dark.
+    drawStormTint(game);
+
+    ctx.save();
+    ctx.translate(-Math.round(game.cam.x), -Math.round(game.cam.y));
     if (run.mode !== MODE.TITLE) {
-      drawDrifters(game);
+      drawStormShards(game);
+      drawStormDebris(game);
       drawPlayer(game);
       drawHover(game, opts.hover);
       game.particles.draw(ctx, 0, 0);
-    } else {
-      drawDrifters(game);
     }
     ctx.restore();
     ctx.restore();
+
+    // Rain is painted after the turn is undone, so it always falls down the screen.
+    drawRain(game);
 
     // A soft vignette keeps the eye on the rift.
     const vig = ctx.createRadialGradient(VIEW.width / 2, VIEW.height / 2, VIEW.height * 0.42, VIEW.width / 2, VIEW.height / 2, VIEW.height * 0.95);
@@ -1005,6 +1253,11 @@ export function createRenderer(canvas, seed) {
     if (run.flipFlash > 0.01) {
       // A bright, brief wash masks the instant the view starts to turn.
       ctx.fillStyle = `rgba(196, 255, 246, ${run.flipFlash * 0.3})`;
+      ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    }
+    if (run.stormFlash > 0.01) {
+      // Cold lightning as the front breaks over the rift.
+      ctx.fillStyle = `rgba(168, 212, 255, ${run.stormFlash * 0.16})`;
       ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     }
 

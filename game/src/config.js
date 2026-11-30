@@ -76,6 +76,31 @@ export const DRIFTER = { size: 1, speed: 2.1, damage: 1 };
  *  patrol; five shards has them leaning on the miner almost fully. */
 export const HUNT = { speedPerShard: 0.14, pullPerShard: 0.22, gateRush: 1.2 };
 
+/** The storm: the rift's weather. The first front breaks about 45 s into a run, then every 60 to 75
+ *  seconds of calm, and rakes the quarry for 15 to 20 seconds. Sky shards hail from the hanging
+ *  island for bonus points; debris falls with them and costs a heart on contact. */
+export const STORM = {
+  /** Seconds of calm before the first storm, and the calm between storms. */
+  firstAt: 45,
+  gapMin: 60,
+  gapMax: 75,
+  /** How long the HUD warns before the front breaks. */
+  warn: 5,
+  /** How long a storm lasts. */
+  durationMin: 15,
+  durationMax: 20,
+  /** Seconds between storm shards and between debris, before their jitter. */
+  shardEvery: 0.55,
+  debrisEvery: 1.6,
+  /** What one storm shard is worth. Bonus only: the six buried shards still win the run. */
+  shardBonus: 150,
+  /** How fast a shard and a rock fall, in tiles per second. */
+  shardSpeed: [5.5, 8],
+  debrisSpeed: [9, 13],
+  /** Seconds a storm shard lies on the rock before it fades. */
+  shardLife: 9,
+};
+
 /** The sky is a glowing rift: dark at the far edges, cold teal where the two islands meet. */
 export const SKY = {
   top: '#0b1226',

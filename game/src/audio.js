@@ -87,6 +87,24 @@ export function createAudio() {
       tone({ freq: 240, to: 60, type: 'sawtooth', dur: 0.3, gain: 0.16 });
       hiss({ dur: 0.2, gain: 0.1, filter: 500 });
     },
+    stormWarn() {
+      // Two rising notes, the rift drawing breath before the front breaks.
+      tone({ freq: 196, to: 392, type: 'triangle', dur: 0.5, gain: 0.1 });
+      hiss({ dur: 0.55, gain: 0.05, filter: 700 });
+    },
+    stormStart() {
+      tone({ freq: 90, to: 55, type: 'sawtooth', dur: 0.9, gain: 0.12 });
+      hiss({ dur: 0.9, gain: 0.12, filter: 1800 });
+      tone({ freq: 330, to: 660, type: 'sine', dur: 0.4, gain: 0.07, delay: 0.2 });
+    },
+    stormEnd() {
+      tone({ freq: 420, to: 180, type: 'sine', dur: 1, gain: 0.1 });
+      hiss({ dur: 0.6, gain: 0.05, filter: 900 });
+    },
+    bonus() {
+      tone({ freq: 880, type: 'sine', dur: 0.12, gain: 0.1 });
+      tone({ freq: 1320, type: 'sine', dur: 0.2, gain: 0.08, delay: 0.06 });
+    },
     gate() {
       tone({ freq: 392, type: 'sine', dur: 0.4, gain: 0.12 });
       tone({ freq: 587, type: 'sine', dur: 0.5, gain: 0.1, delay: 0.12 });

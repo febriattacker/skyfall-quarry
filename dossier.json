@@ -1,0 +1,27 @@
+{
+  "name": "RIFTFALL QUARRY",
+  "genre": "2D voxel sandbox with inverted gravity",
+  "twist": "SPACE spends a flip charge and turns the miner's gravity over, so the hanging sky island becomes the floor and the whole view rolls with him. R4 adds shard storms: timed fronts that darken the sky, pour rain, and hail bonus crystals and damaging debris out of the ceiling island.",
+  "controls": {
+    "A / D or arrows": "walk",
+    "W or up": "jump",
+    "SPACE": "flip gravity (costs one flip charge)",
+    "left click": "mine the block under the cursor",
+    "right click": "build the block in the selected hotbar slot",
+    "1 / 2 / 3 or wheel": "select 1-3 from the pack",
+    "ENTER": "start, resume or run again",
+    "ESC or P": "pause",
+    "R": "restart the run",
+    "M": "mute"
+  },
+  "goal": "Dig out all six buried sky shards, carry them to the gate on the quarry floor and step through it. The gate wakes when the sixth shard is found; the run is timed and rated (RIFT ACE under 2:30).",
+  "lose": "The miner has three hearts. Drifters, and the debris of a shard storm, each cost a heart on contact, and falling out of the world loses the run outright.",
+  "r4_shard_storm": {
+    "schedule": "First storm about 45 seconds in, then 60-75 seconds of calm between storms; each storm lasts 15-20 seconds.",
+    "warning": "The HUD storm meter counts down through the calm, turns amber and shows STORM INCOMING for the last 5 seconds.",
+    "during": "The sky darkens, rain streaks fall, and the whole quarry is covered by a cold shade. Storm shards rain out of the hanging island and are worth 150 bonus points each; debris tumbles with them and costs a heart.",
+    "scoring": "Storm shards are bonus only. The six buried shards remain the win condition.",
+    "readability": "The storm falls toward the miner's gravity, so it reads as rain whether he is standing on the quarry floor or flipped onto the ceiling island."
+  },
+  "run": "node serve.ts, then open http://localhost:8080 in a desktop browser. No libraries, no network, all sound synthesized with WebAudio."
+}
